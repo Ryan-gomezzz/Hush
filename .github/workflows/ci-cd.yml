@@ -1,0 +1,115 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  REGION: asia-south1
+  GAR_LOCATION: asia-south1
+  SERVICE_ACCOUNT_KEY: ${{ secrets.GCP_SA_KEY }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Install API dependencies
+        run: |
+          cd api
+          npm ci
+
+      - name: Lint API
+        run: |
+          cd api
+          npm run lint || true
+
+      - name: Install Web dependencies
+        run: |
+          cd web
+          npm ci
+
+      - name: Lint Web
+        run: |
+          cd web
+          npm run lint || true
+
+  build-and-deploy-api:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: 'auth'
+        uses: 'google-github-actions/auth@v1'
+        with:
+          credentials_json: '${{ secrets.GCP_SA_KEY }}'
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker for GAR
+        run: |
+          gcloud auth configure-docker ${GAR_LOCATION}-docker.pkg.dev
+
+      - name: Build and push API image
+        run: |
+          cd api
+          docker build -t ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/api:${GITHUB_SHA} .
+          docker push ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/api:${GITHUB_SHA}
+          docker tag ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/api:${GITHUB_SHA} ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/api:latest
+          docker push ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/api:latest
+
+      - name: Deploy API to Cloud Run
+        run: |
+          gcloud run deploy api \
+            --image ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/api:${GITHUB_SHA} \
+            --region ${REGION} \
+            --platform managed \
+            --project ${PROJECT_ID}
+
+  build-and-deploy-web:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v3
+
+      - id: 'auth'
+        uses: 'google-github-actions/auth@v1'
+        with:
+          credentials_json: '${{ secrets.GCP_SA_KEY }}'
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v1
+
+      - name: Configure Docker for GAR
+        run: |
+          gcloud auth configure-docker ${GAR_LOCATION}-docker.pkg.dev
+
+      - name: Build and push Web image
+        run: |
+          cd web
+          docker build -t ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/web:${GITHUB_SHA} .
+          docker push ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/web:${GITHUB_SHA}
+          docker tag ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/web:${GITHUB_SHA} ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/web:latest
+          docker push ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/web:latest
+
+      - name: Deploy Web to Cloud Run
+        run: |
+          gcloud run deploy web \
+            --image ${GAR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/soyl-cosmetics-docker/web:${GITHUB_SHA} \
+            --region ${REGION} \
+            --platform managed \
+            --project ${PROJECT_ID}
+

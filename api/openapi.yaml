@@ -1,0 +1,877 @@
+openapi: 3.0.3
+info:
+  title: SOYL Cosmetics API
+  description: REST API for SOYL Cosmetics ecommerce platform
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@soylcosmetics.com
+
+servers:
+  - url: http://localhost:3000/api
+    description: Local development
+  - url: https://api.soylcosmetics.com/api
+    description: Production
+
+tags:
+  - name: Auth
+    description: Authentication endpoints
+  - name: Products
+    description: Product catalog management
+  - name: Inventory
+    description: Inventory management
+  - name: Coupons
+    description: Coupon management
+  - name: Orders
+    description: Order management
+  - name: Chatbot
+    description: AI chatbot endpoints
+  - name: Analytics
+    description: Analytics and events
+  - name: Admin
+    description: Admin operations
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      tags: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /auth/register:
+    post:
+      summary: Register a new user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  minLength: 8
+                name:
+                  type: string
+      responses:
+        '201':
+          description: User created successfully
+        '409':
+          description: User already exists
+
+  /auth/login:
+    post:
+      summary: Login user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+                  accessToken:
+                    type: string
+                  refreshToken:
+                    type: string
+        '401':
+          description: Invalid credentials
+
+  /auth/refresh:
+    post:
+      summary: Refresh access token
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - refreshToken
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Token refreshed
+        '401':
+          description: Invalid refresh token
+
+  /auth/logout:
+    post:
+      summary: Logout user
+      tags: [Auth]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        '200':
+          description: Logged out successfully
+
+  /auth/me:
+    get:
+      summary: Get current user
+      tags: [Auth]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: User information
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: '#/components/schemas/User'
+
+  /products:
+    get:
+      summary: List products
+      tags: [Products]
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of products
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  products:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Product'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+    post:
+      summary: Create product (Admin only)
+      tags: [Products]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProduct'
+      responses:
+        '201':
+          description: Product created
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+
+  /products/{slug}:
+    get:
+      summary: Get product by slug
+      tags: [Products]
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Product details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '404':
+          description: Product not found
+
+  /products/{id}:
+    put:
+      summary: Update product (Admin only)
+      tags: [Products]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProduct'
+      responses:
+        '200':
+          description: Product updated
+        '403':
+          description: Forbidden
+
+    delete:
+      summary: Delete product (Admin only)
+      tags: [Products]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Product deleted
+        '403':
+          description: Forbidden
+
+  /inventory/{productId}:
+    get:
+      summary: Get inventory (Admin only)
+      tags: [Inventory]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Inventory information
+
+    put:
+      summary: Update inventory (Admin only)
+      tags: [Inventory]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: productId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - qty
+              properties:
+                qty:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Inventory updated
+
+  /inventory/bulk-update:
+    post:
+      summary: Bulk update inventory (Admin only)
+      tags: [Inventory]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - updates
+              properties:
+                updates:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - productId
+                      - qty
+                    properties:
+                      productId:
+                        type: string
+                        format: uuid
+                      qty:
+                        type: integer
+      responses:
+        '200':
+          description: Inventory updated
+
+  /coupons/validate:
+    post:
+      summary: Validate coupon code
+      tags: [Coupons]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - code
+                - cartTotal
+              properties:
+                code:
+                  type: string
+                cartTotal:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Coupon validation result
+
+  /coupons:
+    get:
+      summary: List coupons (Admin only)
+      tags: [Coupons]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of coupons
+
+    post:
+      summary: Create coupon (Admin only)
+      tags: [Coupons]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCoupon'
+      responses:
+        '201':
+          description: Coupon created
+
+  /coupons/{id}:
+    put:
+      summary: Update coupon (Admin only)
+      tags: [Coupons]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCoupon'
+      responses:
+        '200':
+          description: Coupon updated
+
+    delete:
+      summary: Delete coupon (Admin only)
+      tags: [Coupons]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Coupon deleted
+
+  /orders:
+    get:
+      summary: List orders
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: List of orders
+
+    post:
+      summary: Create order (checkout)
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Checkout'
+      responses:
+        '201':
+          description: Order created
+        '400':
+          description: Invalid request or insufficient inventory
+
+  /orders/{id}:
+    get:
+      summary: Get order
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Order details
+        '404':
+          description: Order not found
+
+  /orders/{id}/fulfill:
+    post:
+      summary: Fulfill order (Admin only)
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Order fulfilled
+
+  /orders/{id}/cancel:
+    post:
+      summary: Cancel order
+      tags: [Orders]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Order cancelled
+
+  /chatbot/query:
+    post:
+      summary: Query chatbot
+      tags: [Chatbot]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userMessage
+              properties:
+                sessionId:
+                  type: string
+                userMessage:
+                  type: string
+      responses:
+        '200':
+          description: Chatbot response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sessionId:
+                    type: string
+                  response:
+                    type: string
+                  suggestedProducts:
+                    type: array
+                    items:
+                      type: string
+                  needsSupport:
+                    type: boolean
+
+  /chatbot/upload:
+    post:
+      summary: Upload document for chatbot (Admin only)
+      tags: [Chatbot]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fileName
+                - content
+              properties:
+                fileName:
+                  type: string
+                content:
+                  type: string
+                metadata:
+                  type: object
+      responses:
+        '201':
+          description: Document uploaded
+
+  /events:
+    post:
+      summary: Track analytics event
+      tags: [Analytics]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - eventType
+                - payload
+              properties:
+                eventType:
+                  type: string
+                  enum: [page_view, product_view, add_to_cart, checkout_started, order_completed]
+                payload:
+                  type: object
+                userId:
+                  type: string
+                  format: uuid
+                sessionId:
+                  type: string
+      responses:
+        '200':
+          description: Event tracked
+
+  /admin/metrics:
+    get:
+      summary: Get admin metrics
+      tags: [Admin]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: startDate
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Admin metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dailyMetrics:
+                    type: array
+                  topProducts:
+                    type: array
+                  conversionRate:
+                    type: array
+                  couponUsage:
+                    type: array
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          type: string
+          enum: [ADMIN, CUSTOMER]
+        createdAt:
+          type: string
+          format: date-time
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        slug:
+          type: string
+        price_cents:
+          type: integer
+        currency:
+          type: string
+        attributes:
+          type: object
+        images:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              url:
+                type: string
+              alt:
+                type: string
+              position:
+                type: integer
+        inventory:
+          type: object
+          properties:
+            qty:
+              type: integer
+            reserved:
+              type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    CreateProduct:
+      type: object
+      required:
+        - sku
+        - name
+        - slug
+        - price_cents
+      properties:
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        slug:
+          type: string
+        price_cents:
+          type: integer
+        currency:
+          type: string
+        attributes:
+          type: object
+        images:
+          type: array
+          items:
+            type: object
+        inventory:
+          type: object
+          properties:
+            qty:
+              type: integer
+
+    UpdateProduct:
+      type: object
+      properties:
+        sku:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        slug:
+          type: string
+        price_cents:
+          type: integer
+        currency:
+          type: string
+        attributes:
+          type: object
+
+    CreateCoupon:
+      type: object
+      required:
+        - code
+        - discountType
+      properties:
+        code:
+          type: string
+        description:
+          type: string
+        discountType:
+          type: string
+          enum: [PERCENT, FIXED]
+        discountPct:
+          type: integer
+          minimum: 0
+          maximum: 100
+        discountCents:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+        appliesToAll:
+          type: boolean
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        usageLimit:
+          type: integer
+        metadata:
+          type: object
+
+    Checkout:
+      type: object
+      required:
+        - shipping_name
+        - shipping_address
+        - items
+      properties:
+        shipping_name:
+          type: string
+        shipping_address:
+          type: object
+          required:
+            - street
+            - city
+            - state
+            - zip
+            - country
+          properties:
+            street:
+              type: string
+            city:
+              type: string
+            state:
+              type: string
+            zip:
+              type: string
+            country:
+              type: string
+        couponCode:
+          type: string
+        items:
+          type: array
+          items:
+            type: object
+            required:
+              - productId
+              - qty
+            properties:
+              productId:
+                type: string
+                format: uuid
+              qty:
+                type: integer
+                minimum: 1
+
+    Pagination:
+      type: object
+      properties:
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+

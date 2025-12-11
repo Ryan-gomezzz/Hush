@@ -1,0 +1,25 @@
+project_id                = "your-gcp-project-id"
+region                    = "asia-south1"
+environment               = "dev"
+
+# Database
+database_tier             = "db-f1-micro"
+database_version          = "POSTGRES_15"
+enable_high_availability  = false
+
+# Redis
+redis_memory_size_gb      = 1
+
+# Cloud Run
+cloud_run_min_instances   = 0
+cloud_run_max_instances   = 10
+cloud_run_cpu             = "1"
+cloud_run_memory          = "512Mi"
+
+# Vertex AI
+vertex_ai_embedding_model = "textembedding-gecko@001"
+vertex_ai_text_model      = "text-bison@001"
+
+# Optional
+domain_name               = ""
+
